@@ -1,0 +1,61 @@
+name: build-ipa
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show environment
+        run: |
+          xcodebuild -version
+          pwd
+          ls -la
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Archive (no codesign)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project CKReplayClone.xcodeproj \
+            -scheme CKReplayClone \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/App.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            DEVELOPMENT_TEAM="" \
+            ONLY_ACTIVE_ARCH=NO
+
+      - name: Pack unsigned ipa
+        run: |
+          ls -la build/App.xcarchive/Products/Applications
+          rm -rf out && mkdir -p out/Payload
+          cp -R build/App.xcarchive/Products/Applications/CKReplayClone.app out/Payload/
+          cd out
+          zip -qr ../CKReplayClone.ipa Payload
+          cd ..
+          ls -la CKReplayClone.ipa
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: CKReplayClone-ipa
+          path: CKReplayClone.ipa
+          if-no-files-found: error
